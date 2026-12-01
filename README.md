@@ -89,6 +89,19 @@ pnpm add link:/path/to/dsh-todo-center
 并从 idle json 删掉该项。做完一条立即置 done，不要重开新会话。
 ```
 
+## 依赖：superagent 的两处修复（本机 2026-12-01 实测）
+
+「立刻处理」开新会话走 `@oxmumu3/dsh-superagent` 的 `lib/host.js`。DSH 0.2.2 上若不带下面两处修复，执行器会话一开就整轮报错，连模型请求都发不出去：
+
+| 症状 | 原因 | 修复 |
+|---|---|---|
+| `agent "…" has no provider/model: set AgentOptions.provider and AgentOptions.model` | `createSession` 没传模型，会话的 `model.current()` 为空 | 开新会话前用 `adapter.resolveModel()` 取宿主默认模型，把 `provider/model/reasoningEffort` 传进 `createSession` |
+| `Cannot read properties of undefined (reading 'kind')`（`turn/start` 后几百毫秒断，无模型请求） | `followup()` 把纯字符串塞给会话，消息缺 `source`，pre-step 上读 `message.source.kind` 的插件（如 `dsh-repeat-tool-reminder`）当场抛错 | 按 DSH 官方桥构造 `{id, role:'user', content:[{type:'text',text}], source:{kind:'user'}}` 再 `followup` |
+
+- 两处改动都在 `lib/host.js`，重装/升级 superagent 会被覆盖，需重新打；官方若修了这两处，本节可删。
+- 插件侧自带兜底：`host.js` 的 `setup` 里挂了 pre-step 守卫，链返回空时按内核默认语义放行，并把堆栈写到 `~/.dsh/logs/todo-executor-pre-step.log`。
+- 定位这类问题的办法：看会话 `turn/end` 的 error 原文 + 上面那个日志；会话文件本身不存堆栈。
+
 ## 已知限制
 
 - 数据是单文件 JSON，多个会话同时写会互相覆盖（面板操作已串行，工具侧未加锁）
