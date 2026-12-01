@@ -69,6 +69,7 @@ window.__ModuleLoader__.load({
     function Row(props) {
       const it = props.item
       const pending = it.state === 'pending'
+      const failed = it.state === 'failed'
       const badge = h('span', {
         title: it.severity,
         style: { width: '8px', height: '8px', borderRadius: '50%', background: SEV_COLOR[it.severity] || '#888', flex: '0 0 auto', marginTop: '6px' },
@@ -87,7 +88,8 @@ window.__ModuleLoader__.load({
         style: {
           display: 'flex', gap: '10px', padding: '10px 12px', borderRadius: '10px',
           border: it.stale ? '1px dashed rgba(127,127,127,0.45)' : '1px solid rgba(127,127,127,0.18)',
-          background: it.state === 'done' ? 'rgba(127,127,127,0.04)' : 'transparent',
+          background: it.state === 'done' ? 'rgba(127,127,127,0.04)' : (failed ? 'rgba(217,83,79,0.05)' : 'transparent'),
+          borderColor: failed ? 'rgba(217,83,79,0.35)' : (it.stale ? 'rgba(127,127,127,0.45)' : 'rgba(127,127,127,0.18)'),
           opacity: it.stale ? 0.48 : (it.state === 'done' || it.state === 'rejected' ? 0.62 : 1),
         },
       },
@@ -102,6 +104,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { flex: '1 1 auto', minWidth: 0 } },
           h('div', { style: { fontSize: '13px', fontWeight: 600, lineHeight: '18px', wordBreak: 'break-word' } },
             it.id + '  ' + it.title,
+            failed ? h('span', { style: { fontSize: '11px', fontWeight: 600, marginLeft: '8px', padding: '1px 6px', borderRadius: '6px', color: '#d9534f', background: 'rgba(217,83,79,0.14)', border: '1px solid rgba(217,83,79,0.45)' } }, '失败 · 可重试') : null,
             it.stale ? h('span', { style: { fontSize: '11px', fontWeight: 500, marginLeft: '8px', padding: '1px 6px', borderRadius: '6px', background: 'rgba(127,127,127,0.22)' } }, '⚠ ' + (it.ageDays || 0) + ' 天未核对') : null),
           h('div', { style: { fontSize: '12px', opacity: 0.75, marginTop: '2px', lineHeight: '17px' } }, it.plain || ''),
           it.files && it.files.length ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '交接包：' + it.files.join(' ｜ ')) : null,
@@ -110,6 +113,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { fontSize: '11px', opacity: it.stale ? 0.75 : 0.45, marginTop: '2px', color: it.stale ? 'rgba(180,120,60,0.95)' : 'inherit' } }, checkLine),
         ),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '0 0 auto' } },
+          failed ? btn('重试', 'rgba(217,83,79,0.75)', () => props.onAct(it.id, 'now'), props.busy) : null,
           pending ? btn('立刻处理', 'rgba(123,191,143,0.8)', () => props.onAct(it.id, 'now'), props.busy) : null,
           pending ? btn('闲时处理', 'rgba(127,155,191,0.8)', () => props.onAct(it.id, 'idle'), props.busy) : null,
           pending ? btn('否', 'rgba(217,83,79,0.55)', () => props.onReject(it.id), props.busy) : null,
@@ -180,7 +184,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '12px', marginBottom: '4px' } },
           h('div', { style: { fontSize: '18px', fontWeight: 700 } }, '待处理'),
           h('div', { style: { fontSize: '12px', opacity: 0.6 } },
-            `待批 ${c.pending || 0} · 已批 ${(c.approved || 0) + (c.running || 0)} · 完成 ${c.done || 0} · 否决 ${c.rejected || 0}`),
+            `待批 ${c.pending || 0} · 执行中 ${c.running || 0} · 失败 ${c.failed || 0} · 完成 ${c.done || 0} · 否决 ${c.rejected || 0}`),
         ),
         h('div', { style: { fontSize: '12px', opacity: 0.55, marginBottom: '14px' } },
           '日常巡检发现的问题 + 近期目标都收在这里。点「立刻处理」我交给常驻执行器马上干（比每条开新会话省 token）；点「闲时处理」我攒到凌晨 04:00 干；点「否」就不做。'),
@@ -210,7 +214,7 @@ window.__ModuleLoader__.load({
     function SidebarEntry(props) {
       const [data] = useTodoView(15000)
       const c = (data && data.counts) || {}
-      const n = c.pending || 0
+      const n = (c.pending || 0) + (c.failed || 0)
       const size = props && props.size
       return h('div', {
         style: {
