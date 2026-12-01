@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
 
     const SEV_COLOR = { P0: '#d9534f', P1: '#e0913c', P2: '#7f9bbf', P3: '#8a8a8a' }
     const STATE_LABEL = {
-      pending: '待批', approved: '已批准', running: '执行中', done: '已完成', rejected: '已否决', failed: '失败',
+      pending: '待批', approved: '已批准', running: '执行中', done: '已完成', rejected: '已否决', failed: '失败', waiting: '待条件',
     }
 
     function getView() {
@@ -70,6 +70,7 @@ window.__ModuleLoader__.load({
       const it = props.item
       const pending = it.state === 'pending'
       const failed = it.state === 'failed'
+      const waiting = it.state === 'waiting'
       const badge = h('span', {
         title: it.severity,
         style: { width: '8px', height: '8px', borderRadius: '50%', background: SEV_COLOR[it.severity] || '#888', flex: '0 0 auto', marginTop: '6px' },
@@ -110,13 +111,16 @@ window.__ModuleLoader__.load({
           it.files && it.files.length ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '交接包：' + it.files.join(' ｜ ')) : null,
           it.verify ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '验收：' + it.verify) : null,
           failed ? h('div', { style: { fontSize: '11.5px', opacity: 0.6, marginTop: '2px' } }, '重试＝换一种办法再试，不会重走原路。') : null,
+          waiting ? h('div', { style: { fontSize: '11.5px', opacity: 0.6, marginTop: '2px' } }, '等外部条件，到点由看板卡自动接着做；急的话点「立刻再试」。') : null,
           failed && it.note ? h('div', { style: { fontSize: '12.5px', lineHeight: '18px', color: '#8f2f2b', background: 'rgba(217,83,79,0.07)', borderLeft: '3px solid rgba(217,83,79,0.7)', borderRadius: '0 6px 6px 0', padding: '5px 9px', marginTop: '4px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, '失败原因：' + it.note) : null,
+          waiting && it.note ? h('div', { style: { fontSize: '12.5px', lineHeight: '18px', color: '#2f4f6f', background: 'rgba(127,155,191,0.10)', borderLeft: '3px solid rgba(127,155,191,0.85)', borderRadius: '0 6px 6px 0', padding: '5px 9px', marginTop: '4px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, it.note) : null,
           h('div', { style: { fontSize: '11px', opacity: 0.55, marginTop: '4px', lineHeight: '15px' } }, meta),
           h('div', { style: { fontSize: '11px', opacity: it.stale ? 0.75 : 0.45, marginTop: '2px', color: it.stale ? 'rgba(180,120,60,0.95)' : 'inherit' } }, checkLine),
         ),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '0 0 auto' } },
           failed ? btn('重试', 'rgba(217,83,79,0.75)', () => props.onAct(it.id, 'now', 'new'), props.busy) : null,
           pending ? btn('立刻处理', 'rgba(123,191,143,0.8)', () => props.onAct(it.id, 'now'), props.busy) : null,
+          waiting ? btn('立刻再试', 'rgba(127,155,191,0.85)', () => props.onAct(it.id, 'now'), props.busy) : null,
           pending ? btn('闲时处理', 'rgba(127,155,191,0.8)', () => props.onAct(it.id, 'idle'), props.busy) : null,
           pending ? btn('否', 'rgba(217,83,79,0.55)', () => props.onReject(it.id), props.busy) : null,
         ),
@@ -190,7 +194,7 @@ window.__ModuleLoader__.load({
       }
       const c = data.counts || {}
       const items = (data.items || []).slice().sort((a, b) => {
-        const order = { pending: 0, approved: 1, running: 2, failed: 3, done: 4, rejected: 5 }
+        const order = { pending: 0, approved: 1, running: 2, waiting: 3, failed: 4, done: 5, rejected: 6 }
         const d = (order[a.state] || 0) - (order[b.state] || 0)
         return d !== 0 ? d : (a.severity || '').localeCompare(b.severity || '')
       })
@@ -198,9 +202,10 @@ window.__ModuleLoader__.load({
         { key: 'pending', label: '待处理', match: (x) => x.state === 'pending' },
         { key: 'queue', label: '待执行', match: (x) => x.state === 'approved' || x.state === 'running' },
         { key: 'failed', label: '失败', match: (x) => x.state === 'failed' },
+        { key: 'waiting', label: '待条件', match: (x) => x.state === 'waiting' },
         { key: 'done', label: '已完成', match: (x) => x.state === 'done' || x.state === 'rejected' },
       ]
-      const tabCount = (k) => k === 'pending' ? (c.pending || 0) : k === 'queue' ? (c.approved || 0) + (c.running || 0) : k === 'failed' ? (c.failed || 0) : (c.done || 0) + (c.rejected || 0)
+      const tabCount = (k) => k === 'pending' ? (c.pending || 0) : k === 'queue' ? (c.approved || 0) + (c.running || 0) : k === 'failed' ? (c.failed || 0) : k === 'waiting' ? (c.waiting || 0) : (c.done || 0) + (c.rejected || 0)
       const tabDef = TABS.find((t) => t.key === tab) || TABS[0]
       const visible = items.filter(tabDef.match)
       return h('div', { style: { padding: '18px 20px 40px', maxWidth: '860px', height: '100%', overflowY: 'auto', boxSizing: 'border-box' } },
@@ -250,7 +255,7 @@ window.__ModuleLoader__.load({
     function SidebarEntry(props) {
       const [data] = useTodoView(15000)
       const c = (data && data.counts) || {}
-      const n = (c.pending || 0) + (c.failed || 0)
+      const n = (c.pending || 0) + (c.failed || 0) + (c.waiting || 0)
       const size = props && props.size
       return h('div', {
         style: {

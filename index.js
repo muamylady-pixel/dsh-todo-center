@@ -9,7 +9,7 @@
  * 铁律：
  *   1. 只有面板 POST（人点的）能改 decision；工具只能 list/add/update。
  *   2. 面板请求必须带 remember:true（显式布尔真）才算本人授权，模型参数不作数。
- *   3. 状态三态之外不再发明：pending / approved / running / done / rejected / failed。
+ *   3. 状态集：pending / approved / running / done / rejected / failed / waiting（waiting=等外部条件，不算失败）。
  *
  * 数据：~/.dsh/state/todo-center.json（items）+ ~/.dsh/state/todo-center-idle.json（04:00 队列）
  */
@@ -105,7 +105,7 @@ function saveIdle(q) {
 }
 
 function counts(items) {
-  const c = { pending: 0, approved: 0, running: 0, done: 0, rejected: 0, failed: 0 }
+  const c = { pending: 0, approved: 0, running: 0, done: 0, rejected: 0, failed: 0, waiting: 0 }
   for (const it of items) c[it.state] = (c[it.state] || 0) + 1
   c.total = items.length
   c.open = c.pending + c.approved + c.running
@@ -134,6 +134,8 @@ function promptOf(item, mode, retry) {
     lines.push('', '【换法重试】上次这条没做成，失败原因：' + (String(item.note || '').slice(0, 300) || '（没记原因）'))
     lines.push('这次必须换一种做法，不许重复上次那条路；先想清楚上次为什么不通，再动手。做完把「换成了什么方法、结果如何」写进 note；换法也走不通时，note 写清「试过哪几条路、各自为什么不行」再标 failed。')
   }
+  lines.push('', '【外部条件≠失败】如果卡住是因为外部原因（Google 配额、Pinterest 内容审核、等对方回信、等缩短周期、等审批），不许标 failed：调 todo_center action=update（id=' + item.id + '，state=waiting，note 写清「等什么 + 预计何时 + 由哪张看板卡/哪个条件接着做」）。failed 只用于「真做了、但做错或做不动」。')
+  lines.push('【接着做】条件到了（配额重置/审核通过/日期到了）就重新核现状再动手，做完标 done；如果已建看板卡接管，note 写明卡号。')
   lines.push('', '【做法】① 先核现状——这件事要是已经被别的会话做完了，直接调 todo_center action=update（id=' + item.id + '，state=done，note="已被其他会话处理：<证据>"）然后停手，不要重复做；② 只动本条涉及的范围，不许顺手改别的；③ 做完调 todo_center action=update（id=' + item.id + '，state=done，note 写一句结果）；工具不可用就在本轮回复里写明结果。')
   const netUp = path.join(HOME, '.dsh', 'bin', 'net-up.sh')
   if (fs.existsSync(netUp)) {
@@ -251,7 +253,7 @@ export function apply(root) {
           files: { type: 'array', items: { type: 'string' }, description: '交接包：必读文件 2-3 个（含规范/交接单），执行会话先读再动手' },
           verify: { type: 'string', description: '交接包：验收命令或验收步骤，做完必须跑' },
           doneWhen: { type: 'string', description: '交接包：一句话完成判据' },
-          state: { type: 'string', enum: ['done', 'failed'] },
+          state: { type: 'string', enum: ['done', 'failed', 'waiting'] },
           note: { type: 'string' },
         },
         required: ['action'],
@@ -272,7 +274,7 @@ export function apply(root) {
         render(_args, value) {
           if (value.items) {
             const c = value.counts || {}
-            const head = `待处理 ${c.total} 条：待批 ${c.pending} / 已批 ${c.approved} / 执行中 ${c.running} / 失败 ${c.failed} / 完成 ${c.done} / 否决 ${c.rejected}`
+            const head = `待处理 ${c.total} 条：待批 ${c.pending} / 已批 ${c.approved} / 执行中 ${c.running} / 待条件 ${c.waiting || 0} / 失败 ${c.failed} / 完成 ${c.done} / 否决 ${c.rejected}`
             const rows = value.items.map((it) => `${it.severity} ${it.id} [${it.state}] ${it.group}·${it.title}`)
             return [{ type: 'text', text: [head, ...rows].join('\n') }]
           }
@@ -312,7 +314,7 @@ export function apply(root) {
         if (action === 'update') {
           const item = state.items.find((it) => it.id === input?.id)
           if (!item) return { ok: false, action, error: '没有这个 id：' + String(input?.id || '') }
-          if (input?.state === 'done' || input?.state === 'failed') {
+          if (input?.state === 'done' || input?.state === 'failed' || input?.state === 'waiting') {
             item.state = input.state
             item.finishedAt = Date.now()
           }
