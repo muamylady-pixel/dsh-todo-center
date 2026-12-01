@@ -128,6 +128,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false)
       const [flash, setFlash] = React.useState('')
       const [sel, setSel] = React.useState({})
+      const [tab, setTab] = React.useState('pending')
       const sid = (r) => (r && r.sessionId ? r.sessionId : r && r.sid) || ''
       const selectedIds = Object.keys(sel).filter((k) => sel[k])
 
@@ -193,6 +194,15 @@ window.__ModuleLoader__.load({
         const d = (order[a.state] || 0) - (order[b.state] || 0)
         return d !== 0 ? d : (a.severity || '').localeCompare(b.severity || '')
       })
+      const TABS = [
+        { key: 'pending', label: '待处理', match: (x) => x.state === 'pending' },
+        { key: 'queue', label: '待执行', match: (x) => x.state === 'approved' || x.state === 'running' },
+        { key: 'failed', label: '失败', match: (x) => x.state === 'failed' },
+        { key: 'done', label: '已完成', match: (x) => x.state === 'done' || x.state === 'rejected' },
+      ]
+      const tabCount = (k) => k === 'pending' ? (c.pending || 0) : k === 'queue' ? (c.approved || 0) + (c.running || 0) : k === 'failed' ? (c.failed || 0) : (c.done || 0) + (c.rejected || 0)
+      const tabDef = TABS.find((t) => t.key === tab) || TABS[0]
+      const visible = items.filter(tabDef.match)
       return h('div', { style: { padding: '18px 20px 40px', maxWidth: '860px', height: '100%', overflowY: 'auto', boxSizing: 'border-box' } },
         h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '12px', marginBottom: '4px' } },
           h('div', { style: { fontSize: '18px', fontWeight: 700 } }, '待处理'),
@@ -202,8 +212,20 @@ window.__ModuleLoader__.load({
         h('div', { style: { fontSize: '12px', opacity: 0.55, marginBottom: '14px' } },
           '日常巡检发现的问题 + 近期目标都收在这里。点「立刻处理」我交给常驻执行器马上干（比每条开新会话省 token）；点「闲时处理」我攒到凌晨 04:00 干；点「否」就不做。'),
         flash ? h('div', { style: { fontSize: '12px', marginBottom: '10px', padding: '8px 10px', borderRadius: '8px', background: 'rgba(127,155,191,0.10)' } }, flash) : null,
+        h('div', { style: { display: 'flex', gap: '6px', marginBottom: '12px', flexWrap: 'wrap' } },
+          TABS.map((t) => h('button', {
+            key: t.key, type: 'button',
+            onClick: () => { setTab(t.key); clearSel() },
+            style: {
+              border: '1px solid ' + (tab === t.key ? 'rgba(123,191,143,0.85)' : 'rgba(127,127,127,0.25)'),
+              background: tab === t.key ? 'rgba(123,191,143,0.14)' : 'transparent',
+              borderRadius: '999px', padding: '4px 12px', fontSize: '12.5px', cursor: 'pointer',
+              fontWeight: tab === t.key ? 600 : 400,
+            },
+          }, t.label + ' ' + tabCount(t.key)))),
         (() => {
-          const pend = items.filter((x) => x.state === 'pending')
+          if (tab !== 'pending') return null
+          const pend = visible.filter((x) => x.state === 'pending')
           const allOn = pend.length > 0 && pend.every((x) => sel[x.id])
           const nSel = selectedIds.length
           return h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px', padding: '8px 10px', borderRadius: '9px', background: 'rgba(127,127,127,0.05)', border: '1px solid rgba(127,127,127,0.12)' } },
@@ -219,7 +241,8 @@ window.__ModuleLoader__.load({
           )
         })(),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
-          items.map((it) => h(Row, { key: it.id, item: it, busy, onAct, onReject, selected: !!sel[it.id], onToggle: toggle })),
+          visible.length ? visible.map((it) => h(Row, { key: it.id, item: it, busy, onAct, onReject, selected: !!sel[it.id], onToggle: toggle }))
+            : h('div', { style: { padding: '24px', fontSize: '13px', opacity: 0.55, textAlign: 'center' } }, '这一页没有条目'),
         ),
       )
     }
