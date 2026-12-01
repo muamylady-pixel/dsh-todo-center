@@ -68,6 +68,10 @@ window.__ModuleLoader__.load({
 
     function Row(props) {
       const it = props.item
+      const [optSel, setOptSel] = React.useState(0)
+      const [ignoring, setIgnoring] = React.useState(false)
+      const [reason, setReason] = React.useState('')
+      const opts = Array.isArray(it.options) ? it.options : []
       const pending = it.state === 'pending'
       const failed = it.state === 'failed'
       const waiting = it.state === 'waiting'
@@ -108,6 +112,22 @@ window.__ModuleLoader__.load({
             failed ? h('span', { style: { fontSize: '11px', fontWeight: 600, marginLeft: '8px', padding: '1px 6px', borderRadius: '6px', color: '#d9534f', background: 'rgba(217,83,79,0.14)', border: '1px solid rgba(217,83,79,0.45)' } }, '失败 · 可重试') : null,
             it.stale ? h('span', { style: { fontSize: '11px', fontWeight: 500, marginLeft: '8px', padding: '1px 6px', borderRadius: '6px', background: 'rgba(127,127,127,0.22)' } }, '⚠ ' + (it.ageDays || 0) + ' 天未核对') : null),
           h('div', { style: { fontSize: '12px', opacity: 0.75, marginTop: '2px', lineHeight: '17px' } }, it.plain || ''),
+          opts.length ? h('div', { style: { marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' } },
+            h('div', { style: { fontSize: '11px', opacity: 0.6 } }, '解决方向（点选一个，执行只按它做）：'),
+            opts.map((o, i) => h('button', {
+              key: i, type: 'button', disabled: props.busy, onClick: () => setOptSel(i),
+              style: {
+                textAlign: 'left', lineHeight: '16px', fontSize: '12px', cursor: props.busy ? 'default' : 'pointer',
+                border: '1px solid ' + (optSel === i ? 'rgba(123,191,143,0.85)' : 'rgba(127,127,127,0.25)'),
+                background: optSel === i ? 'rgba(123,191,143,0.13)' : 'transparent',
+                borderRadius: '7px', padding: '4px 8px',
+              },
+            },
+              h('span', { style: { fontWeight: 600 } }, (o.label || String.fromCharCode(65 + i)) + ' '),
+              o.text,
+              o.effect ? h('span', { style: { opacity: 0.62 } }, ' — ' + o.effect) : null,
+            )),
+          ) : null,
           it.files && it.files.length ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '交接包：' + it.files.join(' ｜ ')) : null,
           it.verify ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '验收：' + it.verify) : null,
           failed ? h('div', { style: { fontSize: '11.5px', opacity: 0.6, marginTop: '2px' } }, '重试＝换一种办法再试，不会重走原路。') : null,
@@ -119,10 +139,21 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '0 0 auto' } },
           failed ? btn('重试', 'rgba(217,83,79,0.75)', () => props.onAct(it.id, 'now', 'new'), props.busy) : null,
-          pending ? btn('立刻处理', 'rgba(123,191,143,0.8)', () => props.onAct(it.id, 'now'), props.busy) : null,
+          pending ? btn('立即处理', 'rgba(123,191,143,0.8)', () => props.onAct(it.id, 'now', 'same', optSel), props.busy) : null,
           waiting ? btn('立刻再试', 'rgba(127,155,191,0.85)', () => props.onAct(it.id, 'now'), props.busy) : null,
-          pending ? btn('闲时处理', 'rgba(127,155,191,0.8)', () => props.onAct(it.id, 'idle'), props.busy) : null,
-          pending ? btn('否', 'rgba(217,83,79,0.55)', () => props.onReject(it.id), props.busy) : null,
+          pending ? btn('闲时处理', 'rgba(127,155,191,0.8)', () => props.onAct(it.id, 'idle', 'same', optSel), props.busy) : null,
+          pending ? (ignoring
+            ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+                h('input', {
+                  value: reason, onChange: (e) => setReason(e.target.value),
+                  placeholder: '为什么忽略（会记下来给你归类）',
+                  style: { width: '170px', fontSize: '12px', padding: '4px 7px', border: '1px solid rgba(127,127,127,0.3)', borderRadius: '6px', background: 'transparent', color: 'inherit' },
+                }),
+                h('div', { style: { display: 'flex', gap: '6px' } },
+                  btn('确认忽略', 'rgba(217,83,79,0.55)', () => { const r = reason.trim(); if (!r) { setIgnoring(false); return } setIgnoring(false); props.onReject(it.id, r) }, props.busy),
+                  btn('取消', 'rgba(127,127,127,0.5)', () => { setIgnoring(false); setReason('') }, props.busy),
+                ))
+            : btn('忽略', 'rgba(217,83,79,0.55)', () => setIgnoring(true), props.busy)) : null,
         ),
       )
     }
@@ -133,6 +164,8 @@ window.__ModuleLoader__.load({
       const [flash, setFlash] = React.useState('')
       const [sel, setSel] = React.useState({})
       const [tab, setTab] = React.useState('pending')
+      const [batchIgnoring, setBatchIgnoring] = React.useState(false)
+      const [batchReason, setBatchReason] = React.useState('')
       const sid = (r) => (r && r.sessionId ? r.sessionId : r && r.sid) || ''
       const selectedIds = Object.keys(sel).filter((k) => sel[k])
 
@@ -147,12 +180,12 @@ window.__ModuleLoader__.load({
         return false
       }
 
-      const onBatch = (mode, decision) => {
+      const onBatch = (mode, decision, note) => {
         if (tooFast()) return
         const ids = Object.keys(sel).filter((k) => sel[k])
         if (!ids.length) { setFlash('先勾选至少一条'); return }
         setBusy(true); setFlash('')
-        act({ ids, decision: decision || 'approve', mode: mode || 'now' }).then((r) => {
+        act({ ids, decision: decision || 'approve', mode: mode || 'now', note: note || '' }).then((r) => {
           setBusy(false)
           if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
           const ok = (r.results || []).filter((x) => x.ok).length
@@ -165,11 +198,11 @@ window.__ModuleLoader__.load({
 
       const refresh = () => getView().then((d) => { if (d) setData(d) })
 
-      const onAct = (id, mode, retry) => {
+      const onAct = (id, mode, retry, option) => {
         if (tooFast()) return
         setBusy(true)
         setFlash('')
-        act({ id, decision: 'approve', mode, retry: retry || 'same' }).then((r) => {
+        act({ id, decision: 'approve', mode, retry: retry || 'same', option: Number.isInteger(option) ? option : undefined }).then((r) => {
           setBusy(false)
           if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
           setFlash(mode === 'now' ? (r.sessionId ? '已交给执行器：' + String(r.sessionId).slice(0, 22) : '已批准') : '已排队，凌晨 04:00 执行')
@@ -177,14 +210,14 @@ window.__ModuleLoader__.load({
         }).catch(() => { setBusy(false); setFlash('网络错') })
       }
 
-      const onReject = (id) => {
+      const onReject = (id, reason) => {
         if (tooFast()) return
         setBusy(true)
         setFlash('')
-        act({ id, decision: 'reject' }).then((r) => {
+        act({ id, decision: 'reject', note: reason || '' }).then((r) => {
           setBusy(false)
           if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
-          setFlash('已否决')
+          setFlash('已忽略')
           refresh()
         }).catch(() => { setBusy(false); setFlash('网络错') })
       }
@@ -215,7 +248,7 @@ window.__ModuleLoader__.load({
             `待批 ${c.pending || 0} · 执行中 ${c.running || 0} · 失败 ${c.failed || 0} · 完成 ${c.done || 0} · 否决 ${c.rejected || 0}`),
         ),
         h('div', { style: { fontSize: '12px', opacity: 0.55, marginBottom: '14px' } },
-          '日常巡检发现的问题 + 近期目标都收在这里。点「立刻处理」我交给常驻执行器马上干（比每条开新会话省 token）；点「闲时处理」我攒到凌晨 04:00 干；点「否」就不做。'),
+          '日常巡检发现的问题 + 近期目标都收在这里。每条可先点选「解决方向」，再点「立刻处理」（交给常驻执行器马上干，比每条开新会话省 token）或「闲时处理」（攒到凌晨 04:00）；点「忽略」要写一句原因，方便归类。'),
         flash ? h('div', { style: { fontSize: '12px', marginBottom: '10px', padding: '8px 10px', borderRadius: '8px', background: 'rgba(127,155,191,0.10)' } }, flash) : null,
         h('div', { style: { display: 'flex', gap: '6px', marginBottom: '12px', flexWrap: 'wrap' } },
           TABS.map((t) => h('button', {
@@ -242,7 +275,12 @@ window.__ModuleLoader__.load({
             h('div', { style: { flex: '1 1 auto' } }),
             btn('批量立刻', 'rgba(123,191,143,0.8)', () => onBatch('now', 'approve'), busy || !nSel),
             btn('批量闲时', 'rgba(127,155,191,0.8)', () => onBatch('idle', 'approve'), busy || !nSel),
-            btn('批量否', 'rgba(217,83,79,0.55)', () => onBatch('now', 'reject'), busy || !nSel),
+            btn('批量忽略', 'rgba(217,83,79,0.55)', () => setBatchIgnoring(!batchIgnoring), busy || !nSel),
+            batchIgnoring ? h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexBasis: '100%', flexWrap: 'wrap' } },
+              h('input', { value: batchReason, onChange: (e) => setBatchReason(e.target.value), placeholder: '忽略原因：为什么这些都不做（会记下来归类）', style: { flex: '1 1 220px', fontSize: '12px', padding: '4px 7px', border: '1px solid rgba(127,127,127,0.3)', borderRadius: '6px', background: 'transparent', color: 'inherit' } }),
+              btn('确认忽略', 'rgba(217,83,79,0.55)', () => { const r = batchReason.trim(); if (!r) { setFlash('忽略要写一句原因，方便归类'); return } setBatchIgnoring(false); setBatchReason(''); onBatch('now', 'reject', r) }, busy || !nSel),
+              btn('取消', 'rgba(127,127,127,0.5)', () => { setBatchIgnoring(false); setBatchReason('') }, busy),
+            ) : null,
           )
         })(),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
