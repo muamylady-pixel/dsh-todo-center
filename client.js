@@ -1,0 +1,242 @@
+/**
+ * dsh-todo-center — 前端半边（手写 CJS + window.__ModuleLoader__，零构建，不能出现 ESM export）。
+ *
+ * 两处挂载（宿主槽位契约）：
+ *   sidebar.panellist  list  注册 { id, order, label }，组件收 { size, active }
+ *   main               keyed 注册 { key }，组件是面板本体
+ * 数据走宿主 HTTP：/api/todo-center/view、/api/todo-center/action。
+ * 点按钮时带 remember:true —— 这是「本人点的」唯一凭据，模型没法伪造。
+ */
+window.__ModuleLoader__.load({
+  id: '@local/dsh-todo-center/client',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const PANEL_KEY = 'todo-center'
+    const VIEW_URL = '/api/todo-center/view'
+    const ACTION_URL = '/api/todo-center/action'
+
+    const SEV_COLOR = { P0: '#d9534f', P1: '#e0913c', P2: '#7f9bbf', P3: '#8a8a8a' }
+    const STATE_LABEL = {
+      pending: '待批', approved: '已批准', running: '执行中', done: '已完成', rejected: '已否决', failed: '失败',
+    }
+
+    function getView() {
+      return fetch(VIEW_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
+    }
+
+    function act(body) {
+      return fetch(ACTION_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ remember: true }, body)),
+      }).then((r) => r.json().catch(() => ({ ok: false, error: 'rc' })))
+    }
+
+    function useTodoView(pollMs) {
+      const [data, setData] = React.useState(null)
+      const [err, setErr] = React.useState('')
+      React.useEffect(() => {
+        let alive = true
+        const tick = () => {
+          getView().then((d) => {
+            if (!alive) return
+            if (d && d.ok) { setData(d); setErr('') } else if (!d) setErr('连不上接口')
+          })
+        }
+        tick()
+        const timer = setInterval(tick, pollMs || 8000)
+        return () => { alive = false; clearInterval(timer) }
+      }, [])
+      return [data, err]
+    }
+
+    const btn = (label, color, onClick, disabled) => h('button', {
+      type: 'button',
+      disabled: !!disabled,
+      onClick,
+      style: {
+        border: '1px solid ' + (disabled ? 'rgba(127,127,127,0.2)' : color),
+        background: disabled ? 'transparent' : 'rgba(127,127,127,0.06)',
+        color: disabled ? 'rgba(127,127,127,0.5)' : 'inherit',
+        borderRadius: '8px', padding: '5px 10px', fontSize: '12px',
+        cursor: disabled ? 'default' : 'pointer', lineHeight: '16px',
+      },
+    }, label)
+
+    function Row(props) {
+      const it = props.item
+      const pending = it.state === 'pending'
+      const badge = h('span', {
+        title: it.severity,
+        style: { width: '8px', height: '8px', borderRadius: '50%', background: SEV_COLOR[it.severity] || '#888', flex: '0 0 auto', marginTop: '6px' },
+      })
+      const fmt = (t) => { const d = new Date(Number(t) || 0); if (!d.getTime()) return '—'; return (d.getMonth() + 1) + '-' + d.getDate() }
+      const checkLine = it.checkedAt
+        ? '最后核对 ' + fmt(it.checkedAt) + '（' + (it.ageDays || 0) + ' 天前）'
+        : '入清单 ' + fmt(it.createdAt) + '，还没核对过'
+      const meta = [
+        it.severity, it.group,
+        it.state === 'pending' ? '' : STATE_LABEL[it.state] || it.state,
+        it.source ? '来源：' + it.source : '',
+        it.note ? '备注：' + it.note : '',
+      ].filter(Boolean).join(' · ')
+      return h('div', {
+        style: {
+          display: 'flex', gap: '10px', padding: '10px 12px', borderRadius: '10px',
+          border: it.stale ? '1px dashed rgba(127,127,127,0.45)' : '1px solid rgba(127,127,127,0.18)',
+          background: it.state === 'done' ? 'rgba(127,127,127,0.04)' : 'transparent',
+          opacity: it.stale ? 0.48 : (it.state === 'done' || it.state === 'rejected' ? 0.62 : 1),
+        },
+      },
+        h('input', {
+          type: 'checkbox',
+          checked: !!props.selected,
+          disabled: !pending || props.busy,
+          onChange: () => props.onToggle(it.id),
+          style: { width: '14px', height: '14px', marginTop: '5px', flex: '0 0 auto', cursor: pending && !props.busy ? 'pointer' : 'default' },
+        }),
+        badge,
+        h('div', { style: { flex: '1 1 auto', minWidth: 0 } },
+          h('div', { style: { fontSize: '13px', fontWeight: 600, lineHeight: '18px', wordBreak: 'break-word' } },
+            it.id + '  ' + it.title,
+            it.stale ? h('span', { style: { fontSize: '11px', fontWeight: 500, marginLeft: '8px', padding: '1px 6px', borderRadius: '6px', background: 'rgba(127,127,127,0.22)' } }, '⚠ ' + (it.ageDays || 0) + ' 天未核对') : null),
+          h('div', { style: { fontSize: '12px', opacity: 0.75, marginTop: '2px', lineHeight: '17px' } }, it.plain || ''),
+          h('div', { style: { fontSize: '11px', opacity: 0.55, marginTop: '4px', lineHeight: '15px' } }, meta),
+          h('div', { style: { fontSize: '11px', opacity: it.stale ? 0.75 : 0.45, marginTop: '2px', color: it.stale ? 'rgba(180,120,60,0.95)' : 'inherit' } }, checkLine),
+        ),
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '0 0 auto' } },
+          pending ? btn('立刻处理', 'rgba(123,191,143,0.8)', () => props.onAct(it.id, 'now'), props.busy) : null,
+          pending ? btn('闲时处理', 'rgba(127,155,191,0.8)', () => props.onAct(it.id, 'idle'), props.busy) : null,
+          pending ? btn('否', 'rgba(217,83,79,0.55)', () => props.onReject(it.id), props.busy) : null,
+        ),
+      )
+    }
+
+    function Panel() {
+      const [data, err] = useTodoView(8000)
+      const [busy, setBusy] = React.useState(false)
+      const [flash, setFlash] = React.useState('')
+      const [sel, setSel] = React.useState({})
+      const sid = (r) => (r && r.sessionId ? r.sessionId : r && r.sid) || ''
+      const selectedIds = Object.keys(sel).filter((k) => sel[k])
+
+      const toggle = (id) => setSel((p) => ({ ...p, [id]: !p[id] }))
+      const clearSel = () => setSel({})
+
+      const onBatch = (mode, decision) => {
+        const ids = Object.keys(sel).filter((k) => sel[k])
+        if (!ids.length) { setFlash('先勾选至少一条'); return }
+        setBusy(true); setFlash('')
+        act({ ids, decision: decision || 'approve', mode: mode || 'now' }).then((r) => {
+          setBusy(false)
+          if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
+          const ok = (r.results || []).filter((x) => x.ok).length
+          const skip = (r.results || []).filter((x) => !x.ok).length
+          const first = (r.results || []).find((x) => x.ok && x.sessionId)
+          setFlash('批量：处理 ' + ok + ' 条' + (skip ? '，跳过 ' + skip + ' 条（已完成/执行中）' : '') + (first ? '；首个会话 ' + String(first.sessionId).slice(0, 16) : ''))
+          clearSel(); refresh()
+        }).catch(() => { setBusy(false); setFlash('网络错') })
+      }
+
+      const refresh = () => getView().then((d) => { if (d) setData(d) })
+
+      const onAct = (id, mode) => {
+        setBusy(true)
+        setFlash('')
+        act({ id, decision: 'approve', mode }).then((r) => {
+          setBusy(false)
+          if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
+          setFlash(mode === 'now' ? (r.sessionId ? '已开新会话：' + String(r.sessionId).slice(0, 22) : '已批准') : '已排队，凌晨 04:00 执行')
+          refresh()
+        }).catch(() => { setBusy(false); setFlash('网络错') })
+      }
+
+      const onReject = (id) => {
+        setBusy(true)
+        setFlash('')
+        act({ id, decision: 'reject' }).then((r) => {
+          setBusy(false)
+          if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
+          setFlash('已否决')
+          refresh()
+        }).catch(() => { setBusy(false); setFlash('网络错') })
+      }
+
+      if (!data) {
+        return h('div', { style: { padding: '24px', fontSize: '14px', opacity: 0.7 } }, err || '加载中…')
+      }
+      const c = data.counts || {}
+      const items = (data.items || []).slice().sort((a, b) => {
+        const order = { pending: 0, approved: 1, running: 2, failed: 3, done: 4, rejected: 5 }
+        const d = (order[a.state] || 0) - (order[b.state] || 0)
+        return d !== 0 ? d : (a.severity || '').localeCompare(b.severity || '')
+      })
+      return h('div', { style: { padding: '18px 20px 40px', maxWidth: '860px', height: '100%', overflowY: 'auto', boxSizing: 'border-box' } },
+        h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '12px', marginBottom: '4px' } },
+          h('div', { style: { fontSize: '18px', fontWeight: 700 } }, '待处理'),
+          h('div', { style: { fontSize: '12px', opacity: 0.6 } },
+            `待批 ${c.pending || 0} · 已批 ${(c.approved || 0) + (c.running || 0)} · 完成 ${c.done || 0} · 否决 ${c.rejected || 0}`),
+        ),
+        h('div', { style: { fontSize: '12px', opacity: 0.55, marginBottom: '14px' } },
+          '日常巡检发现的问题 + 近期目标都收在这里。点「立刻处理」我马上开新会话干；点「闲时处理」我攒到凌晨 04:00 干；点「否」就不做。'),
+        flash ? h('div', { style: { fontSize: '12px', marginBottom: '10px', padding: '8px 10px', borderRadius: '8px', background: 'rgba(127,155,191,0.10)' } }, flash) : null,
+        (() => {
+          const pend = items.filter((x) => x.state === 'pending')
+          const allOn = pend.length > 0 && pend.every((x) => sel[x.id])
+          const nSel = selectedIds.length
+          return h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px', padding: '8px 10px', borderRadius: '9px', background: 'rgba(127,127,127,0.05)', border: '1px solid rgba(127,127,127,0.12)' } },
+            h('input', { type: 'checkbox', checked: allOn, disabled: !pend.length || busy,
+              onChange: () => { if (allOn) clearSel(); else { const next = {}; for (const x of pend) next[x.id] = true; setSel(next) } },
+              style: { width: '14px', height: '14px', cursor: 'pointer' } }),
+            h('span', { style: { fontSize: '12px', opacity: 0.8 } }, allOn ? '取消全选' : '全选'),
+            h('span', { style: { fontSize: '12px', opacity: 0.55 } }, '已选 ' + nSel + ' 条'),
+            h('div', { style: { flex: '1 1 auto' } }),
+            btn('批量立刻', 'rgba(123,191,143,0.8)', () => onBatch('now', 'approve'), busy || !nSel),
+            btn('批量闲时', 'rgba(127,155,191,0.8)', () => onBatch('idle', 'approve'), busy || !nSel),
+            btn('批量否', 'rgba(217,83,79,0.55)', () => onBatch('now', 'reject'), busy || !nSel),
+          )
+        })(),
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+          items.map((it) => h(Row, { key: it.id, item: it, busy, onAct, onReject, selected: !!sel[it.id], onToggle: toggle })),
+        ),
+      )
+    }
+
+    function SidebarEntry(props) {
+      const [data] = useTodoView(15000)
+      const c = (data && data.counts) || {}
+      const n = c.pending || 0
+      const size = props && props.size
+      return h('div', {
+        style: {
+          display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 10px',
+          fontSize: size === 'small' ? '12px' : '13px', borderRadius: '8px',
+        },
+      },
+        h('span', null, '☰'),
+        h('span', { style: { flex: '1 1 auto' } }, '待处理'),
+        n > 0 ? h('span', {
+          style: {
+            fontSize: '11px', minWidth: '18px', textAlign: 'center', padding: '1px 5px',
+            borderRadius: '999px', background: 'rgba(224,145,60,0.25)', border: '1px solid rgba(224,145,60,0.5)',
+          },
+        }, String(n)) : null,
+      )
+    }
+
+    return {
+      inject: ['slots'],
+      apply(ctx) {
+        ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main', key: PANEL_KEY,
+        }, Panel)))
+        ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist', id: PANEL_KEY, order: 80, label: '待处理',
+        }, SidebarEntry)))
+      },
+    }
+  },
+})
