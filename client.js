@@ -82,7 +82,7 @@ window.__ModuleLoader__.load({
         it.severity, it.group,
         it.state === 'pending' ? '' : STATE_LABEL[it.state] || it.state,
         it.source ? '来源：' + it.source : '',
-        it.note ? '备注：' + it.note : '',
+        it.note && !failed ? '备注：' + it.note : '',
       ].filter(Boolean).join(' · ')
       return h('div', {
         style: {
@@ -109,11 +109,13 @@ window.__ModuleLoader__.load({
           h('div', { style: { fontSize: '12px', opacity: 0.75, marginTop: '2px', lineHeight: '17px' } }, it.plain || ''),
           it.files && it.files.length ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '交接包：' + it.files.join(' ｜ ')) : null,
           it.verify ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '验收：' + it.verify) : null,
+          failed && it.note ? h('div', { style: { fontSize: '12.5px', lineHeight: '18px', color: '#8f2f2b', background: 'rgba(217,83,79,0.07)', borderLeft: '3px solid rgba(217,83,79,0.7)', borderRadius: '0 6px 6px 0', padding: '5px 9px', marginTop: '4px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, '失败原因：' + it.note) : null,
           h('div', { style: { fontSize: '11px', opacity: 0.55, marginTop: '4px', lineHeight: '15px' } }, meta),
           h('div', { style: { fontSize: '11px', opacity: it.stale ? 0.75 : 0.45, marginTop: '2px', color: it.stale ? 'rgba(180,120,60,0.95)' : 'inherit' } }, checkLine),
         ),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '0 0 auto' } },
-          failed ? btn('重试', 'rgba(217,83,79,0.75)', () => props.onAct(it.id, 'now'), props.busy) : null,
+          failed ? btn('原样重试', 'rgba(217,83,79,0.75)', () => props.onAct(it.id, 'now', 'same'), props.busy) : null,
+          failed ? btn('换法重试', 'rgba(190,130,70,0.85)', () => props.onAct(it.id, 'now', 'new'), props.busy) : null,
           pending ? btn('立刻处理', 'rgba(123,191,143,0.8)', () => props.onAct(it.id, 'now'), props.busy) : null,
           pending ? btn('闲时处理', 'rgba(127,155,191,0.8)', () => props.onAct(it.id, 'idle'), props.busy) : null,
           pending ? btn('否', 'rgba(217,83,79,0.55)', () => props.onReject(it.id), props.busy) : null,
@@ -158,11 +160,11 @@ window.__ModuleLoader__.load({
 
       const refresh = () => getView().then((d) => { if (d) setData(d) })
 
-      const onAct = (id, mode) => {
+      const onAct = (id, mode, retry) => {
         if (tooFast()) return
         setBusy(true)
         setFlash('')
-        act({ id, decision: 'approve', mode }).then((r) => {
+        act({ id, decision: 'approve', mode, retry: retry || 'same' }).then((r) => {
           setBusy(false)
           if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
           setFlash(mode === 'now' ? (r.sessionId ? '已交给执行器：' + String(r.sessionId).slice(0, 22) : '已批准') : '已排队，凌晨 04:00 执行')
