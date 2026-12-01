@@ -1,5 +1,5 @@
 {
-  "name": "@local/dsh-todo-center",
+  "name": "dsh-todo-center",
   "version": "0.1.0",
   "description": "DSH 插件：侧边栏「待处理」清单。把巡检发现的问题和长期目标收在一处，每条可「立刻处理（开真会话）」或「闲时处理（攒到凌晨批次）」，支持多选批量与过期标灰。",
   "type": "module",

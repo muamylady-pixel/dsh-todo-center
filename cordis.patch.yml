@@ -1,4 +1,4 @@
 - insert:
     - id: dsh-todo-center
-      name: '@local/dsh-todo-center'
+      name: 'dsh-todo-center'
       config: {}
