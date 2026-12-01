@@ -112,6 +112,7 @@ window.__ModuleLoader__.load({
             it.id + '  ' + it.title,
             failed ? h('span', { style: { fontSize: '11px', fontWeight: 600, marginLeft: '8px', padding: '1px 6px', borderRadius: '6px', color: '#d9534f', background: 'rgba(217,83,79,0.14)', border: '1px solid rgba(217,83,79,0.45)' } }, '失败 · 可重试') : null,
             it.stale ? h('span', { style: { fontSize: '11px', fontWeight: 500, marginLeft: '8px', padding: '1px 6px', borderRadius: '6px', background: 'rgba(127,127,127,0.22)' } }, '⚠ ' + (it.ageDays || 0) + ' 天未核对') : null),
+          it.state === 'running' ? h('div', { style: { fontSize: '12.5px', fontWeight: 600, color: '#e7704a', marginTop: '3px' } }, '▶ 执行中 — 先别重启 DSH，重启会中断它；等它跑完（或超时）再重启。') : null,
           h('div', { style: { fontSize: '12px', opacity: 0.75, marginTop: '2px', lineHeight: '17px' } }, it.plain || ''),
           opts.length ? h('div', { style: { marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' } },
             h('div', { style: { fontSize: '11px', opacity: 0.6 } }, '解决方向（点选一个，执行只按它做）：'),
@@ -303,21 +304,42 @@ window.__ModuleLoader__.load({
       const c = (data && data.counts) || {}
       // 只数「待处理」页里要动手的：待批 + 失败（可重试）；待条件不在这一页，不计入
       const n = (c.pending || 0) + (c.failed || 0)
+      const running = c.running || 0
       const size = props && props.size
+      React.useEffect(() => {
+        if (typeof document === 'undefined' || document.getElementById('tdc-pulse-style')) return
+        const s = document.createElement('style')
+        s.id = 'tdc-pulse-style'
+        s.textContent = '@keyframes tdc-pulse{0%,100%{opacity:1}50%{opacity:.3}}'
+        document.head.appendChild(s)
+      }, [])
+      const alert = running > 0
+      const shown = alert ? (n > 0 ? n : running) : n
       return h('div', {
+        title: alert ? `有 ${running} 条任务正在执行，重启 DSH 会中断它，请等它跑完` : '待处理',
         style: {
           display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 10px',
           fontSize: size === 'small' ? '12px' : '13px', borderRadius: '8px',
+          background: alert ? 'rgba(231,120,74,0.10)' : 'transparent',
         },
       },
         h('span', { style: { fontSize: size === 'small' ? '13px' : '14px', opacity: 0.9 } }, '☰'),
-        n > 0 ? h('span', {
+        alert ? h('span', {
+          style: {
+            display: 'inline-block', width: '7px', height: '7px', borderRadius: '50%',
+            background: '#e7704a', marginLeft: '2px',
+            animation: 'tdc-pulse 1.6s ease-in-out infinite',
+          },
+        }) : null,
+        (shown > 0 || alert) ? h('span', {
           style: {
             marginLeft: 'auto', fontSize: '11px', fontWeight: 600, minWidth: '18px',
             textAlign: 'center', padding: '1px 6px', borderRadius: '999px',
-            background: 'rgba(224,145,60,0.22)', border: '1px solid rgba(224,145,60,0.45)',
+            background: alert ? 'rgba(231,120,74,0.28)' : 'rgba(224,145,60,0.22)',
+            border: alert ? '1px solid rgba(231,120,74,0.9)' : '1px solid rgba(224,145,60,0.45)',
+            color: alert ? '#e7704a' : 'inherit',
           },
-        }, String(n)) : null,
+        }, (alert ? '⟳' : '') + String(shown)) : null,
       )
     }
 
