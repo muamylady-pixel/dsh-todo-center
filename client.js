@@ -241,7 +241,7 @@ window.__ModuleLoader__.load({
       })
       const TABS = [
         { key: 'pending', label: '待处理', match: (x) => x.state === 'pending' },
-        { key: 'queue', label: '待执行', match: (x) => x.state === 'approved' || x.state === 'running' },
+        { key: 'queue', label: '执行中', match: (x) => x.state === 'approved' || x.state === 'running' },
         { key: 'failed', label: '失败', match: (x) => x.state === 'failed' },
         { key: 'waiting', label: '待条件', match: (x) => x.state === 'waiting' },
         { key: 'done', label: '已完成', match: (x) => x.state === 'done' || x.state === 'rejected' },
