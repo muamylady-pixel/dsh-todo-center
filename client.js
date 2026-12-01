@@ -253,7 +253,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '12px', marginBottom: '4px' } },
           h('div', { style: { fontSize: '18px', fontWeight: 700 } }, '待处理'),
           h('div', { style: { fontSize: '12px', opacity: 0.6 } },
-            `待批 ${c.pending || 0} · 执行中 ${c.running || 0} · 失败 ${c.failed || 0} · 完成 ${c.done || 0} · 否决 ${c.rejected || 0}`),
+            `待批 ${c.pending || 0} · 执行中 ${c.running || 0} · 失败 ${c.failed || 0} · 待条件 ${c.waiting || 0} · 完成 ${c.done || 0} · 否决 ${c.rejected || 0}`),
         ),
         h('div', { style: { fontSize: '12px', opacity: 0.55, marginBottom: '14px' } },
           '日常巡检发现的问题 + 近期目标都收在这里。每条可先点选「解决方向」，再点「立刻处理」（交给常驻执行器马上干，比每条开新会话省 token）或「闲时处理」（攒到凌晨 04:00）；点「忽略」要写一句原因，方便归类。'),
@@ -301,7 +301,8 @@ window.__ModuleLoader__.load({
     function SidebarEntry(props) {
       const [data] = useTodoView(15000)
       const c = (data && data.counts) || {}
-      const n = (c.pending || 0) + (c.failed || 0) + (c.waiting || 0)
+      // 只数「待处理」页里要动手的：待批 + 失败（可重试）；待条件不在这一页，不计入
+      const n = (c.pending || 0) + (c.failed || 0)
       const size = props && props.size
       return h('div', {
         style: {
@@ -309,12 +310,12 @@ window.__ModuleLoader__.load({
           fontSize: size === 'small' ? '12px' : '13px', borderRadius: '8px',
         },
       },
-        h('span', null, '☰'),
-        h('span', { style: { flex: '1 1 auto' } }, '待处理'),
+        h('span', { style: { fontSize: size === 'small' ? '13px' : '14px', opacity: 0.9 } }, '☰'),
         n > 0 ? h('span', {
           style: {
-            fontSize: '11px', minWidth: '18px', textAlign: 'center', padding: '1px 5px',
-            borderRadius: '999px', background: 'rgba(224,145,60,0.25)', border: '1px solid rgba(224,145,60,0.5)',
+            marginLeft: 'auto', fontSize: '11px', fontWeight: 600, minWidth: '18px',
+            textAlign: 'center', padding: '1px 6px', borderRadius: '999px',
+            background: 'rgba(224,145,60,0.22)', border: '1px solid rgba(224,145,60,0.45)',
           },
         }, String(n)) : null,
       )
