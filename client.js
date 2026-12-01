@@ -104,6 +104,8 @@ window.__ModuleLoader__.load({
             it.id + '  ' + it.title,
             it.stale ? h('span', { style: { fontSize: '11px', fontWeight: 500, marginLeft: '8px', padding: '1px 6px', borderRadius: '6px', background: 'rgba(127,127,127,0.22)' } }, '⚠ ' + (it.ageDays || 0) + ' 天未核对') : null),
           h('div', { style: { fontSize: '12px', opacity: 0.75, marginTop: '2px', lineHeight: '17px' } }, it.plain || ''),
+          it.files && it.files.length ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '交接包：' + it.files.join(' ｜ ')) : null,
+          it.verify ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '验收：' + it.verify) : null,
           h('div', { style: { fontSize: '11px', opacity: 0.55, marginTop: '4px', lineHeight: '15px' } }, meta),
           h('div', { style: { fontSize: '11px', opacity: it.stale ? 0.75 : 0.45, marginTop: '2px', color: it.stale ? 'rgba(180,120,60,0.95)' : 'inherit' } }, checkLine),
         ),
@@ -136,7 +138,7 @@ window.__ModuleLoader__.load({
           const ok = (r.results || []).filter((x) => x.ok).length
           const skip = (r.results || []).filter((x) => !x.ok).length
           const first = (r.results || []).find((x) => x.ok && x.sessionId)
-          setFlash('批量：处理 ' + ok + ' 条' + (skip ? '，跳过 ' + skip + ' 条（已完成/执行中）' : '') + (first ? '；首个会话 ' + String(first.sessionId).slice(0, 16) : ''))
+          setFlash('批量：处理 ' + ok + ' 条' + (skip ? '，跳过 ' + skip + ' 条（已完成/执行中）' : '') + (first ? '；首个执行器 ' + String(first.sessionId).slice(0, 16) : ''))
           clearSel(); refresh()
         }).catch(() => { setBusy(false); setFlash('网络错') })
       }
@@ -149,7 +151,7 @@ window.__ModuleLoader__.load({
         act({ id, decision: 'approve', mode }).then((r) => {
           setBusy(false)
           if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
-          setFlash(mode === 'now' ? (r.sessionId ? '已开新会话：' + String(r.sessionId).slice(0, 22) : '已批准') : '已排队，凌晨 04:00 执行')
+          setFlash(mode === 'now' ? (r.sessionId ? '已交给执行器：' + String(r.sessionId).slice(0, 22) : '已批准') : '已排队，凌晨 04:00 执行')
           refresh()
         }).catch(() => { setBusy(false); setFlash('网络错') })
       }
@@ -181,7 +183,7 @@ window.__ModuleLoader__.load({
             `待批 ${c.pending || 0} · 已批 ${(c.approved || 0) + (c.running || 0)} · 完成 ${c.done || 0} · 否决 ${c.rejected || 0}`),
         ),
         h('div', { style: { fontSize: '12px', opacity: 0.55, marginBottom: '14px' } },
-          '日常巡检发现的问题 + 近期目标都收在这里。点「立刻处理」我马上开新会话干；点「闲时处理」我攒到凌晨 04:00 干；点「否」就不做。'),
+          '日常巡检发现的问题 + 近期目标都收在这里。点「立刻处理」我交给常驻执行器马上干（比每条开新会话省 token）；点「闲时处理」我攒到凌晨 04:00 干；点「否」就不做。'),
         flash ? h('div', { style: { fontSize: '12px', marginBottom: '10px', padding: '8px 10px', borderRadius: '8px', background: 'rgba(127,155,191,0.10)' } }, flash) : null,
         (() => {
           const pend = items.filter((x) => x.state === 'pending')
