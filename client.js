@@ -132,7 +132,16 @@ window.__ModuleLoader__.load({
       const toggle = (id) => setSel((p) => ({ ...p, [id]: !p[id] }))
       const clearSel = () => setSel({})
 
+      const lastActRef = React.useRef(0)
+      const tooFast = () => {
+        const now = Date.now()
+        if (now - lastActRef.current < 700) { setFlash('操作太快，已忽略这次点击'); return true }
+        lastActRef.current = now
+        return false
+      }
+
       const onBatch = (mode, decision) => {
+        if (tooFast()) return
         const ids = Object.keys(sel).filter((k) => sel[k])
         if (!ids.length) { setFlash('先勾选至少一条'); return }
         setBusy(true); setFlash('')
@@ -150,6 +159,7 @@ window.__ModuleLoader__.load({
       const refresh = () => getView().then((d) => { if (d) setData(d) })
 
       const onAct = (id, mode) => {
+        if (tooFast()) return
         setBusy(true)
         setFlash('')
         act({ id, decision: 'approve', mode }).then((r) => {
@@ -161,6 +171,7 @@ window.__ModuleLoader__.load({
       }
 
       const onReject = (id) => {
+        if (tooFast()) return
         setBusy(true)
         setFlash('')
         act({ id, decision: 'reject' }).then((r) => {
