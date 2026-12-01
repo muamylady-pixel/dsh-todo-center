@@ -71,6 +71,7 @@ window.__ModuleLoader__.load({
       const [optSel, setOptSel] = React.useState(0)
       const [ignoring, setIgnoring] = React.useState(false)
       const [reason, setReason] = React.useState('')
+      const [extra, setExtra] = React.useState(it.extra || '')
       const opts = Array.isArray(it.options) ? it.options : []
       const pending = it.state === 'pending'
       const failed = it.state === 'failed'
@@ -128,6 +129,13 @@ window.__ModuleLoader__.load({
               o.effect ? h('span', { style: { opacity: 0.62 } }, ' — ' + o.effect) : null,
             )),
           ) : null,
+          pending ? h('div', { style: { marginTop: '6px' } },
+            h('input', {
+              value: extra, onChange: (e) => setExtra(e.target.value),
+              placeholder: '补充一句（如「查关键词目录录进技能，后续规避」，会原样带进执行说明）',
+              style: { width: '100%', boxSizing: 'border-box', fontSize: '12px', padding: '5px 8px', border: '1px solid rgba(127,127,127,0.3)', borderRadius: '7px', background: 'transparent', color: 'inherit' },
+            }),
+          ) : null,
           it.files && it.files.length ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '交接包：' + it.files.join(' ｜ ')) : null,
           it.verify ? h('div', { style: { fontSize: '11px', opacity: 0.62, marginTop: '2px', lineHeight: '15px', wordBreak: 'break-all' } }, '验收：' + it.verify) : null,
           failed ? h('div', { style: { fontSize: '11.5px', opacity: 0.6, marginTop: '2px' } }, '重试＝换一种办法再试，不会重走原路。') : null,
@@ -139,9 +147,9 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', flex: '0 0 auto' } },
           failed ? btn('重试', 'rgba(217,83,79,0.75)', () => props.onAct(it.id, 'now', 'new'), props.busy) : null,
-          pending ? btn('立即处理', 'rgba(123,191,143,0.8)', () => props.onAct(it.id, 'now', 'same', optSel), props.busy) : null,
+          pending ? btn('立即处理', 'rgba(123,191,143,0.8)', () => props.onAct(it.id, 'now', 'same', optSel, extra), props.busy) : null,
           waiting ? btn('立刻再试', 'rgba(127,155,191,0.85)', () => props.onAct(it.id, 'now'), props.busy) : null,
-          pending ? btn('闲时处理', 'rgba(127,155,191,0.8)', () => props.onAct(it.id, 'idle', 'same', optSel), props.busy) : null,
+          pending ? btn('闲时处理', 'rgba(127,155,191,0.8)', () => props.onAct(it.id, 'idle', 'same', optSel, extra), props.busy) : null,
           pending ? (ignoring
             ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
                 h('input', {
@@ -198,11 +206,11 @@ window.__ModuleLoader__.load({
 
       const refresh = () => getView().then((d) => { if (d) setData(d) })
 
-      const onAct = (id, mode, retry, option) => {
+      const onAct = (id, mode, retry, option, extra) => {
         if (tooFast()) return
         setBusy(true)
         setFlash('')
-        act({ id, decision: 'approve', mode, retry: retry || 'same', option: Number.isInteger(option) ? option : undefined }).then((r) => {
+        act({ id, decision: 'approve', mode, retry: retry || 'same', option: Number.isInteger(option) ? option : undefined, extra: String(extra || '') }).then((r) => {
           setBusy(false)
           if (!r || !r.ok) { setFlash((r && r.error) || '操作失败'); return }
           setFlash(mode === 'now' ? (r.sessionId ? '已交给执行器：' + String(r.sessionId).slice(0, 22) : '已批准') : '已排队，凌晨 04:00 执行')
