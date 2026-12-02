@@ -239,6 +239,8 @@ export function apply(root) {
         '「待处理清单」面板的数据入口（Host 半边）。action=list 看全部条目与计数；action=add 追加一条；' +
         'action=update 改条目（state 只允许 done/failed，批准/否决只能在面板点，模型不许代拍）。' +
         '面板在侧边栏「待处理」：每条两个按钮「立刻处理（投给常驻执行器，省 token）/ 闲时处理（攒到凌晨批次）」。' +
+        '准入闸（2026-12-02 先生定）：只登记「要先生拍板」或「要一个会话去执行、且有可验收终点」的活；' +
+        '「已经做完 / 已建卡 / 已挂定时」这类完成态通告不进面板，写进看板卡备注或记忆。' +
         'add 时尽量带 files/verify/doneWhen 三个交接包字段，执行会话照它干活才不容易做错。',
       parameters: {
         type: 'object',
